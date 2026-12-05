@@ -30,7 +30,7 @@ Out of scope: a local attacker who can already edit the server's environment var
 ### Supply chain
 
 - The server never downloads anything. It uses `TLC_JAR_PATH`, else `~/.tlaplus-mcp/lib/tla2tools-1.7.4.jar`, and the jar's SHA-256 must match the pinned tla2tools v1.7.4 checksum (`936a2620...0e88`). `TLC_JAR_SHA256` overrides that value only for a `TLC_JAR_PATH` jar. Any mismatch fails closed, and the jar is re-hashed when its size or mtime changes.
-- npm dependencies are locked by a committed lockfile; runtime dependencies keep caret ranges, so users receive compatible updates. `.npmrc` sets `ignore-scripts=true`. CI runs `npm audit --audit-level=high`.
+- npm dependencies are locked by a committed lockfile; runtime dependencies keep caret ranges, so users receive compatible updates. `.npmrc` sets `ignore-scripts=true` and `save-exact=true`. CI runs `npm audit --audit-level=high`.
 - GitHub Actions are pinned to full commit SHAs, workflows default to `permissions: contents: read`, and checkout doesn't persist credentials.
 
 ### Resource limits
