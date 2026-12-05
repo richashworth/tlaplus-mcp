@@ -27,6 +27,22 @@ Any MCP client               tlaplus-mcp                    TLA+ toolchain
 npx -y @richashworth/tlaplus-mcp
 ```
 
+The server never downloads `tla2tools.jar`, so get it once yourself: download [v1.7.4](https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar) and save it as `~/.tlaplus-mcp/lib/tla2tools-1.7.4.jar`, or point `TLC_JAR_PATH` at your copy. The jar's SHA-256 is checked against the pinned v1.7.4 value before it is used:
+
+```
+936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+```
+
+### Upgrading from an earlier version
+
+These changes can break an existing setup:
+
+- **The jar is no longer downloaded.** If an earlier version already saved v1.7.4 to the location above, it is still used.
+- **A `TLC_JAR_PATH` jar is now checked.** To use a build other than v1.7.4, set `TLC_JAR_SHA256` to its checksum.
+- **File access is confined.** Paths outside `TLAPLUS_MCP_ROOTS` are refused, as are spec directories containing `.class` files, hard-linked files, or links that dangle or lead outside the roots.
+- **`extra_args` accepts only [listed flags](#configuration).**
+- **Node.js 22.12+ is required.**
+
 ### Configure in Claude Code
 
 Add to your MCP server config (`.claude/settings.json` or per-project `.mcp.json`):
@@ -42,7 +58,7 @@ Add to your MCP server config (`.claude/settings.json` or per-project `.mcp.json
 }
 ```
 
-The server auto-downloads `tla2tools.jar` to `~/.tlaplus-mcp/lib/` on first use. Set `TLC_JAR_PATH` to override.
+MCP servers run outside Claude Code's sandbox, so the tools only touch files under `TLAPLUS_MCP_ROOTS`, which defaults to the directory the server is started in. See [SECURITY.md](SECURITY.md).
 
 ## Prerequisites
 
@@ -64,7 +80,7 @@ The server auto-downloads `tla2tools.jar` to `~/.tlaplus-mcp/lib/` on first use.
 | `tla_tex` | Typeset a spec as PDF via TLATeX |
 | `tla_state_graph` | Parse a TLC DOT state graph into structured JSON |
 
-All tools return structured JSON with a `raw_output` field for fallback. Errors are returned as `isError` responses so the LLM can adapt.
+All tools return structured JSON. Several include the raw tool text as `raw_output`, or write it to `output_file` when you pass one; `tlc_check` requires `output_file` and never returns the text inline. Errors are returned as `isError` responses so the LLM can adapt.
 
 ## Resources
 
@@ -78,10 +94,16 @@ All tools return structured JSON with a `raw_output` field for fallback. Errors 
 
 | Environment variable | Description | Default |
 |---|---|---|
-| `TLC_JAR_PATH` | Path to `tla2tools.jar` | Auto-download to `~/.tlaplus-mcp/lib/` |
+| `TLC_JAR_PATH` | Path to `tla2tools.jar` | `~/.tlaplus-mcp/lib/tla2tools-1.7.4.jar` |
+| `TLC_JAR_SHA256` | Expected SHA-256 of the `TLC_JAR_PATH` jar, to trust a build other than v1.7.4 | The pinned v1.7.4 checksum |
+| `TLAPLUS_MCP_ROOTS` | Absolute directories, separated by `:` (`;` on Windows), the tools may read and write. Paths are resolved through symlinks; anything outside is refused | `TLC_WORKSPACE`, else the current working directory |
 | `TLC_JAVA_OPTS` | JVM options | `-Xmx4g -XX:+UseParallelGC` |
 | `TLC_TIMEOUT` | Max seconds per TLC run | `300` |
-| `TLC_WORKSPACE` | Base directory for specs | Current working directory |
+| `TLC_WORKSPACE` | Base directory for specs and the `tla://` resources | The first entry of `TLAPLUS_MCP_ROOTS`, else the current working directory |
+
+`extra_args` on the TLC tools accepts only these flags: `-workers N|auto`, `-depth N`, `-seed N`, `-aril N`, `-dfid N`, `-fp N`, `-fpbits N`, `-fpmem N`, `-maxSetSize N`, `-coverage N`, `-checkpoint N`, `-simulate num=N`, `-deadlock`, `-continue`, `-difftrace`, `-nowarning`. Anything else is rejected.
+
+The Java tools also open and create files in the spec's directory by names the server never sees (imported modules, `SpecTE.*`, TLATeX output), so they refuse to run when that directory contains a symlink leading outside the roots, a dangling symlink, a hard-linked file or a `.class` file (TLC loads those as operator overrides).
 
 ## Development
 
@@ -101,7 +123,9 @@ The project has two layers of tests:
 
 **Unit tests** (`src/**/*.test.ts` alongside source files) — test individual parsers and tool handlers in isolation with mocked Java/filesystem calls.
 
-**Integration tests** (`src/integration.test.ts`) — use the MCP SDK's `Client` + `InMemoryTransport` to exercise the full protocol round-trip (client → transport → server → tool handler → response) without needing Java installed. These verify tool registration, schema validation, and response shapes.
+**Integration tests** (`src/integration.test.ts`) — use the MCP SDK's `Client` + `InMemoryTransport` to exercise the full protocol round-trip (client → transport → server → tool handler → response) without needing Java installed. These verify tool registration, schema validation, response shapes, and path confinement.
+
+`.npmrc` sets `ignore-scripts=true`, so `npm install` doesn't run the `prepare` script that installs the husky pre-commit hook. Run `npm run prepare` once after cloning to enable it.
 
 ```bash
 npm test                                    # Run everything
