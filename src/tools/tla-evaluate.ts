@@ -18,6 +18,45 @@ import {
   writeOrInline,
 } from "../lib/tool-helpers.js";
 
+/**
+ * PrintT writes unmarked text between TLC's "Starting..." message (2185) and
+ * the next tool-mode message. Values may span several lines.
+ */
+function extractValue(stdout: string): string | null {
+  const match = stdout.match(
+    /^@!@!@ENDMSG 2185 @!@!@\r?\n([\s\S]*?)^@!@!@STARTMSG /m,
+  );
+  return match?.[1].trim() || null;
+}
+
+/** Collect what TLC and SANY reported about a failed run. */
+function extractError(output: string, exitCode: number | null): string {
+  // SANY reports parse and semantic errors as plain text before it finishes.
+  const sany = output.match(
+    /^@!@!@ENDMSG 2220 @!@!@\r?\n([\s\S]*?)^@!@!@STARTMSG 2219/m,
+  );
+  const sanyText = (sany?.[1] ?? "")
+    .split(/\r?\n/)
+    .filter((l) => !/^(Parsing file|Semantic processing)/.test(l))
+    .join("\n")
+    .trim();
+
+  // TLC errors are severity-1 messages, which may nest.
+  const tlcText: string[] = [];
+  let depth = 0;
+  for (const line of output.split(/\r?\n/)) {
+    if (/^@!@!@STARTMSG \d+:[1-9]/.test(line)) depth++;
+    else if (line.startsWith("@!@!@STARTMSG")) continue;
+    else if (line.startsWith("@!@!@ENDMSG")) depth = Math.max(0, depth - 1);
+    else if (depth > 0) tlcText.push(line);
+  }
+
+  const text = [sanyText, tlcText.join("\n").trim()].filter(Boolean).join("\n");
+  if (text) return text;
+  const plain = output.match(/Error:\s*(.+)/);
+  return plain ? plain[1].trim() : `TLC exited with code ${exitCode}`;
+}
+
 export function registerTlaEvaluate(server: McpServer): void {
   server.tool(
     "tla_evaluate",
@@ -100,51 +139,21 @@ export function registerTlaEvaluate(server: McpServer): void {
         });
 
         const output = combineOutput(result);
+        const evaluated = extractValue(result.stdout);
 
-        // Extract PrintT output by filtering out known TLC banner/status lines.
-        // PrintT content appears as plain text in the output stream (both in
-        // tool-mode where it is interleaved with @!@!@ markers, and in
-        // non-tool-mode).
-        let evaluated: string | null = null;
-        const lines = result.stdout.split("\n");
-        for (const line of lines) {
-          const trimmed = line.trim();
-          // Skip TLC banner/status lines
-          if (
-            !trimmed ||
-            trimmed.startsWith("TLC2") ||
-            trimmed.startsWith("Starting") ||
-            trimmed.startsWith("Finished") ||
-            trimmed.startsWith("@!@!@") ||
-            trimmed.startsWith("\\*") ||
-            trimmed.startsWith("Warning:") ||
-            trimmed.startsWith("Model-checking") ||
-            trimmed.startsWith("Running") ||
-            trimmed.startsWith("Implied-temporal") ||
-            trimmed.startsWith("The model ") ||
-            trimmed.startsWith("Checking temporal ") ||
-            trimmed.startsWith("Progress") ||
-            trimmed.startsWith("Semantic processing")
-          ) {
-            continue;
-          }
-          evaluated = trimmed;
-          break;
-        }
-
-        // Check for errors
+        // A failed run can still print text first, so the exit code decides.
         let error: string | null = null;
-        if (result.exitCode !== 0 && !evaluated) {
-          // Look for TLC error messages
-          const errMatch = output.match(/Error:\s*(.+?)(?:\n|$)/);
-          error = errMatch
-            ? errMatch[1].trim()
-            : `TLC exited with code ${result.exitCode}`;
+        if (result.timedOut) {
+          error = "TLC process killed: timeout exceeded";
+        } else if (result.exitCode !== 0) {
+          error = extractError(output, result.exitCode);
+        } else if (evaluated === null) {
+          error = "No value found in TLC output";
         }
 
         return formatToolResponse({
           status: error ? "error" : "success",
-          result: evaluated,
+          result: error ? null : evaluated,
           error,
           ...writeOrInline(output, outputFile),
         });

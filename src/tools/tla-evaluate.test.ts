@@ -1,6 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { captureToolHandler, mockRunJavaResult } from "../test-utils.js";
 
+/** Real TLC -tool output (v1.7.4), trimmed: preamble, then the given body. */
+function tlcOutput(body: string[], sany: string[] = []): string {
+  return [
+    "@!@!@STARTMSG 2220:0 @!@!@",
+    "Starting SANY...",
+    "@!@!@ENDMSG 2220 @!@!@",
+    "Parsing file /tmp/tla-eval-x/TlaEval_abc.tla",
+    "Semantic processing of module TlaEval_abc",
+    ...sany,
+    "@!@!@STARTMSG 2219:0 @!@!@",
+    "SANY finished.",
+    "@!@!@ENDMSG 2219 @!@!@",
+    "@!@!@STARTMSG 2185:0 @!@!@",
+    "Starting... (2026-12-05 23:29:21)",
+    "@!@!@ENDMSG 2185 @!@!@",
+    ...body,
+    "@!@!@STARTMSG 2186:0 @!@!@",
+    "Finished in 332ms at (2026-12-05 23:29:21)",
+    "@!@!@ENDMSG 2186 @!@!@",
+  ].join("\n");
+}
+
 const mockRunJava = vi.fn();
 vi.mock("../lib/process.js", () => ({
   runJava: (...args: any[]) => mockRunJava(...args),
@@ -30,38 +52,64 @@ describe("tla_evaluate", () => {
     expect(call.args).toContain("-tool");
   });
 
-  it("extracts result from tool-mode output (skips @!@!@ markers) with status=success", async () => {
-    const stdout = [
-      "@!@!@STARTMSG 2185:0 @!@!@",
-      "Starting SANY...",
-      "@!@!@ENDMSG 2185 @!@!@",
-      "42",
-      "@!@!@STARTMSG 2186:0 @!@!@",
-      "Finished in 00:00:01 at (2024-01-01 12:00:00)",
-      "@!@!@ENDMSG 2186 @!@!@",
-    ].join("\n");
+  async function evaluate(stdout: string, exitCode = 0) {
+    mockRunJava.mockResolvedValue(mockRunJavaResult({ stdout, exitCode }));
+    const result = await handler({ expression: "e" });
+    return JSON.parse(result.content[0].text);
+  }
 
-    mockRunJava.mockResolvedValue(mockRunJavaResult({ stdout }));
-
-    const result = await handler({ expression: "40 + 2" });
-    const parsed = JSON.parse(result.content[0].text);
-    expect(parsed.result).toBe("42");
+  it("returns the printed value, not SANY progress lines", async () => {
+    const parsed = await evaluate(tlcOutput(["3"]));
     expect(parsed.status).toBe("success");
+    expect(parsed.result).toBe("3");
   });
 
-  it("falls back to prefix-blocklist parsing", async () => {
-    const stdout = [
-      "TLC2 Version 2.18",
-      "Starting SANY...",
-      "42",
-      "Finished in 00:00:01",
-    ].join("\n");
+  it("keeps every line of a multi-line value", async () => {
+    const parsed = await evaluate(
+      tlcOutput(['<< <<1, "item">>,', '   <<2, "item">> >>']),
+    );
+    expect(parsed.result).toBe('<< <<1, "item">>,\n   <<2, "item">> >>');
+  });
 
-    mockRunJava.mockResolvedValue(mockRunJavaResult({ stdout }));
+  it("reports an evaluation failure as an error", async () => {
+    const parsed = await evaluate(
+      tlcOutput([
+        "@!@!@STARTMSG 2105:1 @!@!@",
+        "Evaluating assumption line 3, col 8 failed.",
+        "@!@!@STARTMSG 2154:0 @!@!@",
+        "Cannot cast tlc2.value.impl.StringValue to tlc2.value.impl.IntValue",
+        "@!@!@ENDMSG 2154 @!@!@",
+        "@!@!@ENDMSG 2105 @!@!@",
+      ]),
+      75,
+    );
+    expect(parsed.status).toBe("error");
+    expect(parsed.result).toBeNull();
+    expect(parsed.error).toContain("Cannot cast");
+  });
 
-    const result = await handler({ expression: "40 + 2" });
-    const parsed = JSON.parse(result.content[0].text);
-    expect(parsed.result).toBe("42");
+  it("includes SANY's message for an unparseable expression", async () => {
+    const parsed = await evaluate(
+      tlcOutput(
+        [
+          "@!@!@STARTMSG 3002:1 @!@!@",
+          "Parsing or semantic analysis failed.",
+          "@!@!@ENDMSG 3002 @!@!@",
+        ],
+        ["***Parse Error***", 'Encountered ")" at line 3, column 18'],
+      ),
+      150,
+    );
+    expect(parsed.status).toBe("error");
+    expect(parsed.error).toContain("line 3, column 18");
+    expect(parsed.error).toContain("Parsing or semantic analysis failed.");
+    expect(parsed.error).not.toContain("Parsing file");
+  });
+
+  it("reports an error when nothing was printed", async () => {
+    const parsed = await evaluate(tlcOutput([]));
+    expect(parsed.status).toBe("error");
+    expect(parsed.result).toBeNull();
   });
 
   it("uses default imports when none specified", async () => {
@@ -95,35 +143,6 @@ describe("tla_evaluate", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.error).toContain("Unknown operator");
     expect(parsed.status).toBe("error");
-  });
-
-  it("does not discard PrintT output starting with 'The' or 'Checking' in fallback mode", async () => {
-    const stdout = [
-      "TLC2 Version 2.18",
-      "Starting SANY...",
-      "The answer is 42",
-      "Finished in 00:00:01",
-    ].join("\n");
-
-    mockRunJava.mockResolvedValue(mockRunJavaResult({ stdout }));
-
-    const result = await handler({ expression: '"The answer is 42"' });
-    const parsed = JSON.parse(result.content[0].text);
-    expect(parsed.result).toBe("The answer is 42");
-
-    // Also verify "Checking" prefix is preserved
-    const stdout2 = [
-      "TLC2 Version 2.18",
-      "Starting SANY...",
-      "Checking done, result OK",
-      "Finished in 00:00:01",
-    ].join("\n");
-
-    mockRunJava.mockResolvedValue(mockRunJavaResult({ stdout: stdout2 }));
-
-    const result2 = await handler({ expression: '"Checking done, result OK"' });
-    const parsed2 = JSON.parse(result2.content[0].text);
-    expect(parsed2.result).toBe("Checking done, result OK");
   });
 
   it("catches thrown errors", async () => {
