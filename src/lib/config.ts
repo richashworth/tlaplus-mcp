@@ -2,6 +2,8 @@
  * Configuration from environment variables.
  */
 
+import { delimiter } from "node:path";
+
 export interface Config {
   /** Path to tla2tools.jar */
   jarPath: string | undefined;
@@ -29,7 +31,7 @@ export function loadConfig(): Config {
   const javaOptsStr = process.env.TLC_JAVA_OPTS ?? "-Xmx4g -XX:+UseParallelGC";
   // Each falls back to the other, so setting either one is enough.
   const explicitRoots =
-    process.env.TLAPLUS_MCP_ROOTS?.split(":").filter(Boolean);
+    process.env.TLAPLUS_MCP_ROOTS?.split(delimiter).filter(Boolean);
   const workspace =
     process.env.TLC_WORKSPACE ?? explicitRoots?.[0] ?? process.cwd();
   return {

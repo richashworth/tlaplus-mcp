@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { parseJavaVersion, resolveJar, EXPECTED_SHA256 } from "./java.js";
+import { dirname, join } from "node:path";
+import {
+  parseJavaVersion,
+  resolveJar,
+  defaultJarPath,
+  EXPECTED_SHA256,
+} from "./java.js";
 
 describe("parseJavaVersion", () => {
   it("parses OpenJDK 17", () => {
@@ -79,6 +84,9 @@ describe("resolveJar", () => {
     writeFileSync(jar, contents);
     delete process.env.TLC_JAR_PATH;
     delete process.env.TLC_JAR_SHA256;
+    // Keep the default location inside the temp dir, whatever this machine has.
+    process.env.HOME = dir;
+    process.env.USERPROFILE = dir;
   });
 
   afterEach(() => {
@@ -86,8 +94,23 @@ describe("resolveJar", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("requires TLC_JAR_PATH", () => {
-    expect(() => resolveJar()).toThrow(/TLC_JAR_PATH is not set/);
+  it("asks the user to download the jar when none is present", () => {
+    expect(defaultJarPath().startsWith(dir)).toBe(true);
+    expect(() => resolveJar()).toThrow(/Ask the user to download v1\.7\.4/);
+    expect(() => resolveJar()).toThrow(EXPECTED_SHA256);
+  });
+
+  it("verifies the jar in the default location", () => {
+    mkdirSync(dirname(defaultJarPath()), { recursive: true });
+    writeFileSync(defaultJarPath(), contents);
+    expect(() => resolveJar()).toThrow(/SHA-256 mismatch/);
+  });
+
+  it("ignores TLC_JAR_SHA256 for the default location", () => {
+    mkdirSync(dirname(defaultJarPath()), { recursive: true });
+    writeFileSync(defaultJarPath(), contents);
+    process.env.TLC_JAR_SHA256 = sha;
+    expect(() => resolveJar()).toThrow(/SHA-256 mismatch/);
   });
 
   it("fails on a missing file", () => {

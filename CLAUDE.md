@@ -47,7 +47,7 @@ npx vitest run src/lib/
 - **Every file path a tool reads or writes goes through `resolveReadPath` / `resolveWritePath` (`src/lib/paths.ts`)**, which confine it to `TLAPLUS_MCP_ROOTS`; use the returned real path for the I/O. Every Java-backed tool also calls `assertSafeSpecDir` on the spec directory before running, because SANY/TLC/PlusCal/TLATeX open files there by names we never see. See `SECURITY.md`
 - `extra_args` is an allowlist (`ALLOWED_EXTRA_ARGS` in `src/lib/process.ts`); never pass a flag that takes a path
 - Java is spawned with an argv array and no shell
-- Dependencies are pinned exactly (`.npmrc` has `save-exact`, `ignore-scripts`); pick versions at least 7 days old
+- `.npmrc` sets `save-exact` and `ignore-scripts`; runtime `dependencies` keep caret ranges. Pick versions at least 7 days old
 - Tool unit tests mock `lib/paths.js` with `passthroughPathsMock()` from `src/test-utils.ts`
 - **ESLint** + **Prettier** enforced via pre-commit hook (husky + lint-staged) and CI
 - Run `npm run lint:fix && npm run format` to fix issues locally
@@ -56,9 +56,9 @@ npx vitest run src/lib/
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `TLC_JAR_PATH` | Path to tla2tools.jar (required; never downloaded) | none |
-| `TLC_JAR_SHA256` | Expected jar SHA-256, overriding the pinned v1.7.4 value | pinned |
-| `TLAPLUS_MCP_ROOTS` | Colon-separated absolute dirs tools may read/write | `TLC_WORKSPACE` or cwd |
+| `TLC_JAR_PATH` | Path to tla2tools.jar (never downloaded) | `~/.tlaplus-mcp/lib/tla2tools-1.7.4.jar` |
+| `TLC_JAR_SHA256` | Expected SHA-256 for a `TLC_JAR_PATH` jar | pinned v1.7.4 value |
+| `TLAPLUS_MCP_ROOTS` | Absolute dirs tools may read/write, separated by `:` (`;` on Windows) | `TLC_WORKSPACE` or cwd |
 | `TLC_JAVA_OPTS` | JVM options | `-Xmx4g -XX:+UseParallelGC` |
 | `TLC_TIMEOUT` | Max seconds per TLC run | `300` |
 | `TLC_WORKSPACE` | Base directory for specs and `tla://` resources | first root, else cwd |

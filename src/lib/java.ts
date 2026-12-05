@@ -5,12 +5,25 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { loadConfig } from "./config.js";
 
 // Version and checksum must be updated together.
 export const TLAPLUS_VERSION = "1.7.4";
 export const EXPECTED_SHA256 =
   "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+const JAR_URL = `https://github.com/tlaplus/tlaplus/releases/download/v${TLAPLUS_VERSION}/tla2tools.jar`;
+
+/** Where the jar is looked for when TLC_JAR_PATH is not set. */
+export function defaultJarPath(): string {
+  return join(
+    homedir(),
+    ".tlaplus-mcp",
+    "lib",
+    `tla2tools-${TLAPLUS_VERSION}.jar`,
+  );
+}
 
 /**
  * Parse the major Java version from `java -version` stderr output.
@@ -61,43 +74,48 @@ export function checkJava(): void {
 }
 
 /**
- * Resolve TLC_JAR_PATH and verify its SHA-256 against the pinned value
- * (or TLC_JAR_SHA256). Throws on a missing variable, file or mismatch.
+ * Resolve TLC_JAR_PATH, or the default location, and verify the jar's SHA-256.
+ * TLC_JAR_SHA256 overrides the pinned value only for a TLC_JAR_PATH jar.
+ * Never downloads. Throws on a missing file or a mismatch.
  */
 export function resolveJar(): string {
   const config = loadConfig();
+  const path = config.jarPath || defaultJarPath();
+  const override = config.jarPath ? config.jarSha256 : undefined;
 
-  if (!config.jarPath) {
-    throw new Error(
-      `TLC_JAR_PATH is not set. Download tla2tools.jar v${TLAPLUS_VERSION} from ` +
-        `https://github.com/tlaplus/tlaplus/releases/tag/v${TLAPLUS_VERSION} ` +
-        "and set TLC_JAR_PATH to its absolute path.",
-    );
-  }
-
-  const expected = (config.jarSha256 ?? EXPECTED_SHA256).toLowerCase();
+  const expected = (override || EXPECTED_SHA256).toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(expected)) {
     throw new Error("TLC_JAR_SHA256 must be 64 hex characters");
   }
 
   let contents: Buffer;
   try {
-    contents = readFileSync(config.jarPath);
+    contents = readFileSync(path);
   } catch {
-    throw new Error(`TLC_JAR_PATH set but file not found: ${config.jarPath}`);
+    if (config.jarPath) {
+      throw new Error(`TLC_JAR_PATH set but file not found: ${path}`);
+    }
+    // Worded as a request to the user: fetching the jar is their decision.
+    throw new Error(
+      `tla2tools.jar not found. Ask the user to download v${TLAPLUS_VERSION} from ` +
+        `${JAR_URL} and save it as ${path}, or to set TLC_JAR_PATH to their own copy.\n` +
+        `Expected SHA-256: ${EXPECTED_SHA256}`,
+    );
   }
 
   const actual = createHash("sha256").update(contents).digest("hex");
   if (actual !== expected) {
     throw new Error(
-      `SHA-256 mismatch for ${config.jarPath}.\n` +
+      `SHA-256 mismatch for ${path}.\n` +
         `Expected: ${expected}\n` +
         `Actual:   ${actual}\n` +
-        `Use tla2tools.jar v${TLAPLUS_VERSION}, or set TLC_JAR_SHA256 to trust a different build.`,
+        (config.jarPath
+          ? `Use tla2tools.jar v${TLAPLUS_VERSION}, or set TLC_JAR_SHA256 to trust a different build.`
+          : `Ask the user to replace it with tla2tools.jar v${TLAPLUS_VERSION} from ${JAR_URL}.`),
     );
   }
 
-  return config.jarPath;
+  return path;
 }
 
 // Re-hash when the file's size or mtime changes, so a swapped jar is caught.
@@ -105,7 +123,7 @@ let verified: { path: string; size: number; mtimeMs: number } | undefined;
 
 /** Check Java and return the verified jar path. */
 export async function getJarPath(): Promise<string> {
-  const { jarPath } = loadConfig();
+  const jarPath = loadConfig().jarPath || defaultJarPath();
   if (verified && verified.path === jarPath) {
     try {
       const st = statSync(jarPath);

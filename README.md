@@ -24,11 +24,16 @@ Any MCP client               tlaplus-mcp                    TLA+ toolchain
 ## Installation
 
 ```bash
-git clone https://github.com/richashworth/tlaplus-mcp.git
-cd tlaplus-mcp && npm ci && npm run build
+npx -y @richashworth/tlaplus-mcp
 ```
 
-Download [`tla2tools.jar` v1.7.4](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4) yourself and point `TLC_JAR_PATH` at it. The server never downloads anything; it checks the jar's SHA-256 against the pinned v1.7.4 value before every run.
+The server never downloads `tla2tools.jar`, so get it once yourself: download [v1.7.4](https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar) and save it as `~/.tlaplus-mcp/lib/tla2tools-1.7.4.jar`, or point `TLC_JAR_PATH` at your copy. The jar's SHA-256 is checked against the pinned v1.7.4 value before it is used:
+
+```
+936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+```
+
+Upgrading from 0.2.x: if the server already downloaded v1.7.4 to that location, there is nothing to do.
 
 ### Configure in Claude Code
 
@@ -38,18 +43,14 @@ Add to your MCP server config (`.claude/settings.json` or per-project `.mcp.json
 {
   "mcpServers": {
     "tlaplus": {
-      "command": "node",
-      "args": ["/absolute/path/to/tlaplus-mcp/dist/index.js"],
-      "env": {
-        "TLC_JAR_PATH": "/absolute/path/to/tla2tools.jar",
-        "TLAPLUS_MCP_ROOTS": "/absolute/path/to/specs"
-      }
+      "command": "npx",
+      "args": ["-y", "@richashworth/tlaplus-mcp"]
     }
   }
 }
 ```
 
-MCP servers run outside Claude Code's sandbox, so the tools only touch files under `TLAPLUS_MCP_ROOTS`. See [SECURITY.md](SECURITY.md).
+MCP servers run outside Claude Code's sandbox, so the tools only touch files under `TLAPLUS_MCP_ROOTS`, which defaults to the directory the server is started in. See [SECURITY.md](SECURITY.md).
 
 ## Prerequisites
 
@@ -85,9 +86,9 @@ All tools return structured JSON with a `raw_output` field for fallback. Errors 
 
 | Environment variable | Description | Default |
 |---|---|---|
-| `TLC_JAR_PATH` | Path to `tla2tools.jar` (required) | None: the server refuses to run tools without it |
-| `TLC_JAR_SHA256` | Expected SHA-256 of the jar, to trust a build other than v1.7.4 | The pinned v1.7.4 checksum |
-| `TLAPLUS_MCP_ROOTS` | Colon-separated absolute directories the tools may read and write. Paths are resolved through symlinks; anything outside is refused | `TLC_WORKSPACE`, else the current working directory |
+| `TLC_JAR_PATH` | Path to `tla2tools.jar` | `~/.tlaplus-mcp/lib/tla2tools-1.7.4.jar` |
+| `TLC_JAR_SHA256` | Expected SHA-256 of the `TLC_JAR_PATH` jar, to trust a build other than v1.7.4 | The pinned v1.7.4 checksum |
+| `TLAPLUS_MCP_ROOTS` | Absolute directories, separated by `:` (`;` on Windows), the tools may read and write. Paths are resolved through symlinks; anything outside is refused | `TLC_WORKSPACE`, else the current working directory |
 | `TLC_JAVA_OPTS` | JVM options | `-Xmx4g -XX:+UseParallelGC` |
 | `TLC_TIMEOUT` | Max seconds per TLC run | `300` |
 | `TLC_WORKSPACE` | Base directory for specs and the `tla://` resources | The first entry of `TLAPLUS_MCP_ROOTS`, else the current working directory |
