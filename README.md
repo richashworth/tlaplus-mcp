@@ -12,7 +12,8 @@ Any MCP client               tlaplus-mcp                    TLA+ toolchain
                          │  pcal_translate  │           └──────────────────┘
                          │  tlc_coverage    │
                          │  tla_state_graph │
-                         │  tlc_trace_spec  │
+                         │  tlc_generate_   │
+                         │    trace_spec    │
                          │  tla_tex         │
                          │                  │
                          │  tla://specs     │
@@ -45,7 +46,13 @@ These changes can break an existing setup:
 
 ### Configure in Claude Code
 
-Add to your MCP server config (`.claude/settings.json` or per-project `.mcp.json`):
+From your project directory:
+
+```bash
+claude mcp add tlaplus -- npx -y @richashworth/tlaplus-mcp
+```
+
+Or, to share it with everyone on the project, add it to `.mcp.json` at the project root:
 
 ```json
 {
@@ -107,6 +114,8 @@ The Java tools also open and create files in the spec's directory by names the s
 
 ## Development
 
+Development needs Node.js 22.22.1+ (for `lint-staged`).
+
 ```bash
 npm run dev          # Watch mode (recompile on change)
 npm test             # Run all tests (unit + integration)
@@ -115,7 +124,7 @@ npm run lint         # Run ESLint
 npm run format:check # Check Prettier formatting
 ```
 
-A pre-commit hook (husky + lint-staged) runs ESLint and Prettier on staged files automatically. CI also gates on both.
+A pre-commit hook (husky + lint-staged) runs ESLint and Prettier on staged files. `.npmrc` sets `ignore-scripts=true`, so `npm install` doesn't install the hook: run `npm run prepare` once after cloning. CI also gates on both.
 
 ### Testing
 
@@ -124,8 +133,6 @@ The project has two layers of tests:
 **Unit tests** (`src/**/*.test.ts` alongside source files) — test individual parsers and tool handlers in isolation with mocked Java/filesystem calls.
 
 **Integration tests** (`src/integration.test.ts`) — use the MCP SDK's `Client` + `InMemoryTransport` to exercise the full protocol round-trip (client → transport → server → tool handler → response) without needing Java installed. These verify tool registration, schema validation, response shapes, and path confinement.
-
-`.npmrc` sets `ignore-scripts=true`, so `npm install` doesn't run the `prepare` script that installs the husky pre-commit hook. Run `npm run prepare` once after cloning to enable it.
 
 ```bash
 npm test                                    # Run everything

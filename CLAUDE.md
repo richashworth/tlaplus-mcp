@@ -6,8 +6,10 @@ MCP server exposing TLA+ formal verification tools (TLC, SANY, PlusCal, TLATeX) 
 
 ```bash
 npm version patch   # or minor / major — bumps version, commits, tags
-git push --tags     # triggers publish workflow → publishes to @richashworth/tlaplus-mcp on npm
+git push --follow-tags   # pushes main and the tag; the tag triggers the publish workflow → @richashworth/tlaplus-mcp on npm
 ```
+
+The workflow publishes with the `NPM_TOKEN` repo secret: a granular npm token with read and write access to the package and "bypass two-factor authentication" enabled. It expires; an `E404` on publish usually means it has, and `EOTP` means 2FA bypass is off. After replacing it, re-run the failed workflow run (the tag can stay).
 
 ## Build & Test
 
