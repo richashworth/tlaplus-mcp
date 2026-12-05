@@ -38,7 +38,7 @@ npx vitest run src/lib/
 
 ## Conventions
 
-- **TypeScript strict mode**, ES modules, target ES2022, Node 18+
+- **TypeScript strict mode**, ES modules, target ES2022, Node 22.12+
 - **Files:** kebab-case. **Types/Interfaces:** PascalCase. **Functions/vars:** camelCase. **Tool names:** snake_case.
 - Tests live alongside source files (`*.test.ts`) and are excluded from the build
 - All tool handlers use `formatToolResponse()` / `formatToolError()` from `src/lib/tool-helpers.ts`

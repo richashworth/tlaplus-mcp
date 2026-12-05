@@ -46,7 +46,7 @@ The server auto-downloads `tla2tools.jar` to `~/.tlaplus-mcp/lib/` on first use.
 
 ## Prerequisites
 
-- **Node.js 18+**
+- **Node.js 22.12+**
 - **Java 11+** on `PATH` (runs TLC and SANY)
 - **LaTeX** (optional, for `tla_tex` only)
 
