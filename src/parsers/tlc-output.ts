@@ -20,8 +20,14 @@ export interface TlcError {
 export interface TlcCoverage {
   module: string;
   action: string;
+  /** "init" or "action"; only known from tool-mode output. */
+  kind?: "init" | "action";
   line: number;
+  column: number;
+  /** States this action generated; 0 means it never fired. */
   count: number;
+  /** How many of those states were new. */
+  distinct_states: number;
 }
 
 export interface TlcViolation {
@@ -130,6 +136,26 @@ export function extractMessageBody(
 
 const STATE_HEADER_RE = /^State\s+(\d+):\s*(?:<(.+?)>)?/;
 const BACK_TO_STATE_RE = /^Back to state\s+(\d+)/;
+
+// <Name line L, col C to line L, col C of module M (l c l c)>: distinct:total
+// The parenthesised location appears for an unnamed disjunct of Name.
+const COVERAGE_RE =
+  /^<(.+?) line (\d+), col (\d+) to line \d+, col \d+ of module (\w+)(?: \((\d+) (\d+) \d+ \d+\))?>: (\d+):(\d+)/;
+
+function parseCoverageLine(text: string): TlcCoverage | null {
+  const m = COVERAGE_RE.exec(text.trim());
+  if (!m) return null;
+  const [, action, line, column, module, subLine, subColumn, distinct, total] =
+    m;
+  return {
+    module,
+    action,
+    line: parseInt(subLine ?? line, 10),
+    column: parseInt(subColumn ?? column, 10),
+    count: parseInt(total, 10),
+    distinct_states: parseInt(distinct, 10),
+  };
+}
 
 // -- Helpers -----------------------------------------------------------------
 
@@ -536,17 +562,17 @@ export function parseTlcOutput(output: string): TlcResult {
           }
           break;
         }
-        case 2221: {
-          // Coverage value
-          const covM = msg.body.match(
-            /<(\w+) line (\d+), col \d+ of module (\w+)>:\s*(\d+)/,
-          );
-          if (covM) {
+        case 2201: // Start of a coverage report; TLC repeats them, keep the last
+          coverage.length = 0;
+          break;
+        case 2772: // Coverage of a next-state action
+        case 2773: {
+          // Coverage of an initial predicate
+          const entry = parseCoverageLine(msg.body);
+          if (entry) {
             coverage.push({
-              action: covM[1],
-              line: parseInt(covM[2], 10),
-              module: covM[3],
-              count: parseInt(covM[4], 10),
+              ...entry,
+              kind: msg.code === 2773 ? "init" : "action",
             });
           }
           break;
@@ -665,18 +691,9 @@ export function parseTlcOutput(output: string): TlcResult {
         errors.push({ message: errMatch[1] });
       }
 
-      // Coverage lines: <ActionName line N, col C of module M>: count
-      const covMatch = line.match(
-        /<(\w+) line (\d+), col \d+ of module (\w+)>:\s*(\d+)/,
-      );
-      if (covMatch) {
-        coverage.push({
-          action: covMatch[1],
-          line: parseInt(covMatch[2], 10),
-          module: covMatch[3],
-          count: parseInt(covMatch[4], 10),
-        });
-      }
+      if (line.startsWith("The coverage statistics at")) coverage.length = 0;
+      const entry = parseCoverageLine(line);
+      if (entry) coverage.push(entry);
     }
   }
 

@@ -64,23 +64,14 @@ Error: Liveness is violated`;
   });
 
   it("parses coverage data", () => {
-    const output = `<Init line 10, col 1 of module Spec>: 5
-<Next line 20, col 1 of module Spec>: 37`;
+    const output = `<Init line 5, col 1 to line 5, col 4 of module M>: 1:1
+<Up line 6, col 1 to line 6, col 2 of module M>: 3:9`;
 
     const result = parseTlcOutput(output);
-    expect(result.coverage).toHaveLength(2);
-    expect(result.coverage[0]).toEqual({
-      action: "Init",
-      line: 10,
-      module: "Spec",
-      count: 5,
-    });
-    expect(result.coverage[1]).toEqual({
-      action: "Next",
-      line: 20,
-      module: "Spec",
-      count: 37,
-    });
+    expect(result.coverage.map((c) => [c.action, c.count])).toEqual([
+      ["Init", 1],
+      ["Up", 9],
+    ]);
   });
 
   it("parses errors", () => {
@@ -190,30 +181,47 @@ describe("parseTlcOutput (tool mode)", () => {
     expect(result.statesDistinct).toBe(30);
   });
 
-  it("parses coverage data", () => {
-    const output = [
-      "@!@!@STARTMSG 2221:0 @!@!@",
-      "<Init line 10, col 1 of module Spec>: 5",
-      "@!@!@ENDMSG 2221 @!@!@",
-      "@!@!@STARTMSG 2221:0 @!@!@",
-      "<Next line 20, col 1 of module Spec>: 37",
-      "@!@!@ENDMSG 2221 @!@!@",
-    ].join("\n");
+  const msg = (code: number, body: string) =>
+    `@!@!@STARTMSG ${code}:0 @!@!@\n${body}\n@!@!@ENDMSG ${code} @!@!@`;
 
-    const result = parseTlcOutput(output);
-    expect(result.coverage).toHaveLength(2);
-    expect(result.coverage[0]).toEqual({
-      action: "Init",
-      line: 10,
-      module: "Spec",
-      count: 5,
-    });
-    expect(result.coverage[1]).toEqual({
-      action: "Next",
-      line: 20,
-      module: "Spec",
-      count: 37,
-    });
+  // Trimmed from real TLC v1.7.4 -coverage output.
+  const report = [
+    msg(2201, "The coverage statistics at 2026-12-05 23:49:35"),
+    msg(2773, "<Init line 5, col 1 to line 5, col 4 of module M>: 1:1"),
+    msg(2221, "  line 5, col 9 to line 5, col 22 of module M: 1"),
+    msg(2772, "<Up line 6, col 1 to line 6, col 2 of module M>: 3:9"),
+    msg(2221, "  |line 6, col 7 to line 6, col 7 of module M: 12"),
+    msg(2772, "<Never line 7, col 1 to line 7, col 5 of module M>: 0:0"),
+    msg(2772, "<Set line 8, col 1 to line 8, col 6 of module M>: 8:8"),
+    msg(
+      2772,
+      "<Next line 9, col 1 to line 9, col 4 of module M (9 53 9 82)>: 0:3",
+    ),
+    msg(2774, "<Inv line 11, col 1 to line 11, col 3 of module M>"),
+    msg(2202, "End of statistics."),
+  ].join("\n");
+
+  it("parses coverage data", () => {
+    const { coverage } = parseTlcOutput(report);
+    expect(
+      coverage.map((c) => [c.action, c.kind, c.distinct_states, c.count]),
+    ).toEqual([
+      ["Init", "init", 1, 1],
+      ["Up", "action", 3, 9],
+      ["Never", "action", 0, 0],
+      ["Set", "action", 8, 8],
+      ["Next", "action", 0, 3],
+    ]);
+    expect(coverage[0]).toMatchObject({ module: "M", line: 5, column: 1 });
+    // An unnamed disjunct is located at the disjunct, not at Next.
+    expect(coverage[4]).toMatchObject({ line: 9, column: 53 });
+  });
+
+  it("keeps only the last of repeated coverage reports (synthesised)", () => {
+    const earlier = report.replace(">: 3:9", ">: 1:2");
+    const { coverage } = parseTlcOutput(`${earlier}\n${report}`);
+    expect(coverage).toHaveLength(5);
+    expect(coverage[1].count).toBe(9);
   });
 });
 
