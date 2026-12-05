@@ -26,7 +26,7 @@ import {
 export function registerTlcCoverage(server: McpServer): void {
   server.tool(
     "tlc_coverage",
-    "Run TLC model checker with action coverage reporting. Shows how many times each action was taken and how many distinct states it produced, helping identify under-explored parts of the spec.",
+    "Run TLC model checker with action coverage reporting. Each coverage entry gives the states an action generated (count; 0 means it never fired) and how many were new (distinct_states), helping identify under-explored parts of the spec.",
     {
       tla_file: absolutePath.describe(
         "Absolute path to the .tla specification file",
