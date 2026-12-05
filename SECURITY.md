@@ -47,4 +47,4 @@ Out of scope: a local attacker who can already edit the server's environment var
 
 ## Reporting
 
-To report a vulnerability, open an issue asking for a private contact, without including any details of the flaw.
+Report vulnerabilities privately through [GitHub security advisories](https://github.com/richashworth/tlaplus-mcp/security/advisories/new) on this repository rather than public issues.
