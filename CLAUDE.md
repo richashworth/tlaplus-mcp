@@ -11,6 +11,8 @@ git push --tags     # triggers publish workflow → publishes to @richashworth/t
 
 ## Build & Test
 
+Development needs Node 22.22.1+ (for `lint-staged`). `.npmrc` disables install scripts, so run `npm run prepare` once after cloning to install the pre-commit hook.
+
 ```bash
 npm run build          # TypeScript compilation
 npm run dev            # Watch mode
