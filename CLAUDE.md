@@ -47,7 +47,7 @@ npx vitest run src/lib/
 - **Every file path a tool reads or writes goes through `resolveReadPath` / `resolveWritePath` (`src/lib/paths.ts`)**, which confine it to `TLAPLUS_MCP_ROOTS`; use the returned real path for the I/O. Every Java-backed tool also calls `assertSafeSpecDir` on the spec directory before running, because SANY/TLC/PlusCal/TLATeX open files there by names we never see. See `SECURITY.md`
 - `extra_args` is an allowlist (`ALLOWED_EXTRA_ARGS` in `src/lib/process.ts`); never pass a flag that takes a path
 - Java is spawned with an argv array and no shell
-- `.npmrc` sets `save-exact` and `ignore-scripts`; runtime `dependencies` keep caret ranges. Pick versions at least 7 days old
+- Direct dependencies are pinned exactly (`.npmrc` has `save-exact` and `ignore-scripts`); pick versions at least 7 days old. Dependabot (`.github/dependabot.yml`) proposes updates
 - Tool unit tests mock `lib/paths.js` with `passthroughPathsMock()` from `src/test-utils.ts`
 - **ESLint** + **Prettier** enforced via pre-commit hook (husky + lint-staged) and CI
 - Run `npm run lint:fix && npm run format` to fix issues locally

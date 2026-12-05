@@ -33,7 +33,15 @@ The server never downloads `tla2tools.jar`, so get it once yourself: download [v
 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 ```
 
-Upgrading from 0.2.x: if the server already downloaded v1.7.4 to that location, there is nothing to do.
+### Upgrading from an earlier version
+
+These changes can break an existing setup:
+
+- **The jar is no longer downloaded.** If an earlier version already saved v1.7.4 to the location above, it is still used.
+- **A `TLC_JAR_PATH` jar is now checked.** To use a build other than v1.7.4, set `TLC_JAR_SHA256` to its checksum.
+- **File access is confined.** Paths outside `TLAPLUS_MCP_ROOTS` are refused, as are spec directories containing `.class` files, hard-linked files, or links that dangle or lead outside the roots.
+- **`extra_args` accepts only [listed flags](#configuration).**
+- **Node.js 22.12+ is required.**
 
 ### Configure in Claude Code
 
@@ -72,7 +80,7 @@ MCP servers run outside Claude Code's sandbox, so the tools only touch files und
 | `tla_tex` | Typeset a spec as PDF via TLATeX |
 | `tla_state_graph` | Parse a TLC DOT state graph into structured JSON |
 
-All tools return structured JSON with a `raw_output` field for fallback. Errors are returned as `isError` responses so the LLM can adapt.
+All tools return structured JSON. Several include the raw tool text as `raw_output`, or write it to `output_file` when you pass one; `tlc_check` requires `output_file` and never returns the text inline. Errors are returned as `isError` responses so the LLM can adapt.
 
 ## Resources
 
