@@ -26,4 +26,20 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run build
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The e2e tests run the real TLC and SANY. Version and checksum come from
+      # src/lib/java.ts, so there is a single place to update them.
+      - name: Download tla2tools.jar
+        run: |
+          version=$(sed -n 's/.*TLAPLUS_VERSION = "\(.*\)";/\1/p' src/lib/java.ts)
+          sha=$(grep -A1 'EXPECTED_SHA256' src/lib/java.ts | grep -o '[0-9a-f]\{64\}')
+          jar="$RUNNER_TEMP/tla2tools-$version.jar"
+          curl -fsSL -o "$jar" "https://github.com/tlaplus/tlaplus/releases/download/v$version/tla2tools.jar"
+          echo "$sha  $jar" | sha256sum -c -
+          echo "TLC_JAR_PATH=$jar" >> "$GITHUB_ENV"
+
       - run: npm test
