@@ -22,6 +22,10 @@ Any MCP client               tlaplus-mcp                    TLA+ toolchain
                          └──────────────────┘
 ```
 
+## Related projects
+
+- **[tlaplus-workflow](https://github.com/richashworth/tlaplus-workflow)** — a Claude Code plugin built on this server. It adds a guided pipeline (interview → specify → review → verify), so you can get a model-checked spec without learning TLA+. It installs this server for you.
+
 ## Installation
 
 ```bash
