@@ -43,7 +43,7 @@ export function registerTlcGenerateTraceSpec(server: McpServer): void {
         .optional()
         .describe(EXTRA_ARGS_DESCRIPTION),
     },
-    async ({ tla_file, cfg_file, monolith, extra_args }) => {
+    async ({ tla_file, cfg_file, monolith, extra_args }, extra) => {
       try {
         const specFile = resolveReadPath(tla_file, "TLA+ file");
         const dir = dirname(specFile);
@@ -82,6 +82,7 @@ export function registerTlcGenerateTraceSpec(server: McpServer): void {
             className: "tlc2.TLC",
             args,
             cwd: dir,
+            signal: extra?.signal,
           });
         } finally {
           try {

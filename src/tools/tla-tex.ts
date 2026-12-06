@@ -38,14 +38,10 @@ export function registerTlaTex(server: McpServer): void {
         .default("pdf")
         .describe("Output format"),
     },
-    async ({
-      tla_file,
-      shade,
-      number,
-      no_pcal_shade,
-      gray_level,
-      output_format,
-    }) => {
+    async (
+      { tla_file, shade, number, no_pcal_shade, gray_level, output_format },
+      extra,
+    ) => {
       try {
         const tlaFile = resolveReadPath(tla_file, "TLA+ file");
         assertSafeSpecDir(dirname(tlaFile));
@@ -86,6 +82,7 @@ export function registerTlaTex(server: McpServer): void {
           className: "tla2tex.TLA",
           args,
           cwd: dirname(tlaFile),
+          signal: extra?.signal,
         });
 
         const output = combineOutput(result);

@@ -18,7 +18,7 @@ vi.mock("./java.js", () => ({
 }));
 
 import { spawn } from "node:child_process";
-import { runJava } from "./process.js";
+import { MAX_OUTPUT_BYTES, runJava } from "./process.js";
 
 describe("runJava timeout", () => {
   it("sets timedOut=true and kills process when timeout expires", async () => {
@@ -53,6 +53,86 @@ describe("runJava timeout", () => {
     expect(childProcess.kill).toHaveBeenCalledWith("SIGKILL");
 
     vi.useRealTimers();
+  });
+});
+
+/** A fake java process whose kill() closes its streams like the real one. */
+function fakeChild() {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = new EventEmitter() as any;
+  child.stdout = stdout;
+  child.stderr = stderr;
+  child.kill = vi.fn(() => {
+    stdout.end();
+    stderr.end();
+    process.nextTick(() => child.emit("close", null));
+  });
+  child.finish = (code = 0) => {
+    stdout.end();
+    stderr.end();
+    process.nextTick(() => child.emit("close", code));
+  };
+  vi.mocked(spawn).mockReturnValue(child);
+  return child;
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+describe("runJava cancellation", () => {
+  it("does not start a process when the signal is already aborted", async () => {
+    vi.mocked(spawn).mockClear();
+    const ac = new AbortController();
+    ac.abort();
+    await expect(
+      runJava({ className: "tlc2.TLC", args: [], signal: ac.signal }),
+    ).rejects.toThrow();
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("kills the process when the signal aborts while it runs", async () => {
+    const child = fakeChild();
+    const ac = new AbortController();
+    const result = runJava({
+      className: "tlc2.TLC",
+      args: [],
+      signal: ac.signal,
+    });
+    await tick();
+    expect(child.kill).not.toHaveBeenCalled();
+    ac.abort();
+    await result;
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+  });
+});
+
+describe("runJava output limit", () => {
+  it("returns output that is under the limit", async () => {
+    const child = fakeChild();
+    const result = runJava({ className: "tlc2.TLC", args: [] });
+    await tick();
+    child.stdout.write("hello");
+    child.stderr.write("warn");
+    child.finish(0);
+    expect(await result).toMatchObject({
+      stdout: "hello",
+      stderr: "warn",
+      exitCode: 0,
+    });
+  });
+
+  it("kills the process and rejects when output exceeds the limit", async () => {
+    const child = fakeChild();
+    const result = runJava({ className: "tlc2.TLC", args: [] });
+    const rejected = expect(result).rejects.toThrow(/more than 64 MiB/);
+    await tick();
+    child.stdout.write(Buffer.alloc(MAX_OUTPUT_BYTES / 2 + 1));
+    await tick();
+    expect(child.kill).not.toHaveBeenCalled();
+    // stdout and stderr share the one limit.
+    child.stderr.write(Buffer.alloc(MAX_OUTPUT_BYTES / 2 + 1));
+    await rejected;
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
   });
 });
 

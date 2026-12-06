@@ -89,7 +89,7 @@ export function registerTlcCheck(server: McpServer): void {
         "Required absolute path. Raw TLC output is written here so it doesn't flood the agent context. Response contains the output_file path; callers Read the file when they need the raw text.",
       ),
     },
-    async (params) => {
+    async (params, extra) => {
       try {
         const tlaFile = resolveReadPath(params.tla_file, "TLA+ file");
         const outputFile = resolveWritePath(params.output_file, "output_file");
@@ -173,6 +173,7 @@ export function registerTlcCheck(server: McpServer): void {
             className: "tlc2.TLC",
             args,
             cwd,
+            signal: extra?.signal,
           });
         } finally {
           try {

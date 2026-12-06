@@ -78,7 +78,7 @@ export function registerTlcSimulate(server: McpServer): void {
         .optional()
         .describe(EXTRA_ARGS_DESCRIPTION),
     },
-    async (params) => {
+    async (params, extra) => {
       try {
         const tlaFile = resolveReadPath(params.tla_file, "TLA+ file");
         const cwd = dirname(tlaFile);
@@ -147,6 +147,7 @@ export function registerTlcSimulate(server: McpServer): void {
             className: "tlc2.TLC",
             args,
             cwd,
+            signal: extra?.signal,
           });
         } finally {
           try {

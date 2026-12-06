@@ -79,7 +79,7 @@ export function registerTlaEvaluate(server: McpServer): void {
           "Optional. If provided, raw TLC output is written to this file and the response contains output_file instead of raw_output.",
         ),
     },
-    async ({ expression, imports, output_file }) => {
+    async ({ expression, imports, output_file }, extra) => {
       const modules = imports ?? ["Integers", "Sequences", "FiniteSets", "TLC"];
 
       // Validate import names to prevent injection via EXTENDS clause
@@ -135,6 +135,7 @@ export function registerTlaEvaluate(server: McpServer): void {
             tlaPath,
           ],
           cwd: dir,
+          signal: extra?.signal,
           timeout: 30,
         });
 

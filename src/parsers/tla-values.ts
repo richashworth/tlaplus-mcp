@@ -168,7 +168,11 @@ class ValueParser {
     throw new Error("Unterminated string");
   }
 
-  private parseNumber(): number {
+  /**
+   * TLA+ integers are unbounded, but a JS number is exact only up to 2^53 - 1.
+   * Beyond that, return the digits as a string rather than a rounded number.
+   */
+  private parseNumber(): number | string {
     const start = this.pos;
     if (this.text[this.pos] === "-") {
       this.pos++;
@@ -180,7 +184,9 @@ class ValueParser {
     ) {
       this.pos++;
     }
-    return parseInt(this.text.slice(start, this.pos), 10);
+    const digits = this.text.slice(start, this.pos);
+    const n = parseInt(digits, 10);
+    return Number.isSafeInteger(n) ? n : digits;
   }
 
   private parseIdentifier(): string {
