@@ -9,73 +9,54 @@ export interface CfgResult {
   properties: string[];
 }
 
+/** Section keywords of a TLC cfg file. A list of names runs until the next one. */
+const CFG_KEYWORDS = new Set([
+  "SPECIFICATION",
+  "INIT",
+  "NEXT",
+  "INVARIANT",
+  "INVARIANTS",
+  "PROPERTY",
+  "PROPERTIES",
+  "CONSTANT",
+  "CONSTANTS",
+  "CONSTRAINT",
+  "CONSTRAINTS",
+  "ACTION_CONSTRAINT",
+  "ACTION_CONSTRAINTS",
+  "SYMMETRY",
+  "VIEW",
+  "ALIAS",
+  "POSTCONDITION",
+  "CHECK_DEADLOCK",
+]);
+
 /**
  * Parse a TLC CFG file's content for INVARIANT(S) and PROPERT(Y|IES) declarations.
  *
- * Handles both single-line (INVARIANT Foo) and multi-line formats:
- *   INVARIANTS
- *     Foo
- *     Bar
+ * Like TLC, this is whitespace-insensitive: names may follow the keyword on the
+ * same line or on later lines, indented or not, with blank lines between them,
+ * and run until the next section keyword. `\*` and `(* *)` comments are ignored.
  */
 export function parseCfg(content: string): CfgResult {
   const invariants: string[] = [];
   const properties: string[] = [];
   let currentList: string[] | null = null;
 
-  const lines = content.split("\n");
+  const text = content
+    .replace(/\(\*[\s\S]*?\*\)/g, " ")
+    .replace(/\\\*.*$/gm, " ");
 
-  for (const line of lines) {
-    const stripped = line.trim();
-
-    if (!stripped || stripped.startsWith("\\*")) {
-      currentList = null;
-      continue;
-    }
-
-    // Single-line: INVARIANT Foo or INVARIANTS Foo Bar
-    const invMatch = stripped.match(/^INVARIANTS?\s+(.*)/);
-    if (invMatch) {
-      const names = invMatch[1].split(/\s+/).filter(Boolean);
-      if (names.length > 0) {
-        invariants.push(...names);
-        currentList = null;
-      } else {
-        currentList = invariants;
-      }
-      continue;
-    }
-
-    // Single-line: PROPERTY Foo or PROPERTIES Foo Bar
-    const propMatch = stripped.match(/^PROPERT(?:Y|IES)\s+(.*)/);
-    if (propMatch) {
-      const names = propMatch[1].split(/\s+/).filter(Boolean);
-      if (names.length > 0) {
-        properties.push(...names);
-        currentList = null;
-      } else {
-        currentList = properties;
-      }
-      continue;
-    }
-
-    // Bare keyword with no trailing text
-    if (stripped === "INVARIANT" || stripped === "INVARIANTS") {
+  for (const token of text.split(/\s+/).filter(Boolean)) {
+    if (token === "INVARIANT" || token === "INVARIANTS") {
       currentList = invariants;
-      continue;
-    }
-    if (stripped === "PROPERTY" || stripped === "PROPERTIES") {
+    } else if (token === "PROPERTY" || token === "PROPERTIES") {
       currentList = properties;
-      continue;
+    } else if (CFG_KEYWORDS.has(token)) {
+      currentList = null;
+    } else if (currentList !== null) {
+      currentList.push(token);
     }
-
-    // Indented continuation line
-    if (currentList !== null && (line[0] === " " || line[0] === "\t")) {
-      currentList.push(...stripped.split(/\s+/).filter(Boolean));
-      continue;
-    }
-
-    // Any other keyword resets multi-line accumulation
-    currentList = null;
   }
 
   return { invariants, properties };
