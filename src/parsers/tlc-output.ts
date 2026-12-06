@@ -479,6 +479,7 @@ export function parseTlcOutput(output: string): TlcResult {
   let success = true;
   let statesFound: number | undefined;
   let statesDistinct: number | undefined;
+  let haveFinalStates = false;
   let startTime: string | undefined;
   let endTime: string | undefined;
   let duration: string | undefined;
@@ -543,6 +544,23 @@ export function parseTlcOutput(output: string): TlcResult {
           if (sm) {
             statesFound = parseInt(sm[1], 10);
             statesDistinct = parseInt(sm[2], 10);
+            haveFinalStates = true;
+          }
+          break;
+        }
+        case 2200: // Progress (model checking)
+        case 2209: {
+          // Progress (simulation). Simulation mode (-simulate) never prints the
+          // final statistics (2199) and reports "-1 distinct states found", so
+          // this is the only source of counts there.
+          if (haveFinalStates) break;
+          const pm = msg.body.match(
+            /(\d+) states generated, (-?\d+) distinct states found/,
+          );
+          if (pm) {
+            statesFound = parseInt(pm[1], 10);
+            const distinct = parseInt(pm[2], 10);
+            if (distinct >= 0) statesDistinct = distinct;
           }
           break;
         }
