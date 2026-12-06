@@ -151,6 +151,43 @@ describe.skipIf(!jarAvailable)("real TLC/SANY end to end", () => {
       expect(r.data).toMatchObject({ status: "success", result: "{1, 2, 3}" });
     });
 
+    it("evaluates a multi-line expression", async () => {
+      const r = await e.call("tla_evaluate", { expression: "1 +\n  2" });
+      expect(r.data).toMatchObject({ status: "success", result: "3" });
+    });
+
+    it("rejects an unknown module", async () => {
+      const r = await e.call("tla_evaluate", {
+        expression: "1",
+        imports: ["NoSuchModule"],
+      });
+      expect(r.data.status).toBe("error");
+    });
+
+    // tla_evaluate splices the expression into a generated spec, so whatever
+    // operators the pinned jar offers are reachable by the caller. These fail
+    // if an upgrade ever makes file or command access available: stop and
+    // review path confinement before changing them.
+    it.each([
+      ["file write", 'Serialize(1, "/tmp/tlaplus-mcp-probe", [])'],
+      ["file read", 'Deserialize("/etc/hosts", [])'],
+    ])("cannot reach a %s operator", async (_name, expression) => {
+      const r = await e.call("tla_evaluate", { expression });
+      expect(r.data.status).toBe("error");
+      expect(r.data.error).toContain("Unknown operator");
+    });
+
+    it.each(["IOUtils", "CSV", "Json"])(
+      "does not ship the %s module",
+      async (module) => {
+        const r = await e.call("tla_evaluate", {
+          expression: "1",
+          imports: [module],
+        });
+        expect(r.data.status).toBe("error");
+      },
+    );
+
     it("reports an unknown operator as an error", async () => {
       const r = await e.call("tla_evaluate", { expression: "NoSuchOp + 1" });
       expect(r.data.status).toBe("error");
