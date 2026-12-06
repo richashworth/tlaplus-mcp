@@ -6,8 +6,10 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { jarAvailable, startE2E, type E2E } from "./harness.js";
+import { jarAvailable, startE2E, type E2E, type Json } from "./harness.js";
 
 describe.skipIf(!jarAvailable)("real TLC/SANY end to end", () => {
   let e: E2E;
@@ -25,6 +27,7 @@ describe.skipIf(!jarAvailable)("real TLC/SANY end to end", () => {
       "Terminal.tla",
       "Terminal.cfg",
       "Broken.tla",
+      "PcalCounter.tla",
     );
   });
 
@@ -152,6 +155,190 @@ describe.skipIf(!jarAvailable)("real TLC/SANY end to end", () => {
       const r = await e.call("tla_evaluate", { expression: "NoSuchOp + 1" });
       expect(r.data.status).toBe("error");
       expect(r.data.error).toContain("Unknown operator");
+    });
+  });
+  describe("pcal_translate", () => {
+    it("translates in place, and the result parses and model-checks", async () => {
+      const file = f("PcalCounter.tla");
+      const r = await e.call("pcal_translate", { tla_file: file });
+      expect(r.data).toMatchObject({
+        status: "success",
+        success: true,
+        translated_file: file,
+      });
+
+      const text = e.read(file);
+      expect(text).toContain("BEGIN TRANSLATION");
+      expect(text).toContain("END TRANSLATION");
+
+      const parsed = await e.call("tla_parse", { tla_file: file });
+      expect(parsed.data.valid).toBe(true);
+
+      // pcal.trans also writes PcalCounter.cfg next to the spec.
+      const checked = await e.call("tlc_check", {
+        tla_file: file,
+        output_file: out(),
+      });
+      expect(checked.data.status).toBe("success");
+    });
+
+    it("can be run again without duplicating the translation", async () => {
+      const file = f("PcalCounter.tla");
+      const r = await e.call("pcal_translate", { tla_file: file });
+      expect(r.data.status).toBe("success");
+      expect(e.read(file).match(/BEGIN TRANSLATION/g)).toHaveLength(1);
+    });
+
+    it("does not write a cfg with no_cfg", async () => {
+      writeFileSync(
+        f("PcalNoCfg.tla"),
+        e.read(f("PcalCounter.tla")).replaceAll("PcalCounter", "PcalNoCfg"),
+      );
+      const r = await e.call("pcal_translate", {
+        tla_file: f("PcalNoCfg.tla"),
+        no_cfg: true,
+      });
+      expect(r.data.status).toBe("success");
+      expect(existsSync(f("PcalNoCfg.cfg"))).toBe(false);
+    });
+
+    it("reports an error when there is no algorithm", async () => {
+      const r = await e.call("pcal_translate", { tla_file: f("Counter.tla") });
+      expect(r.data.status).toBe("error");
+      expect(r.data.errors.join(" ")).toContain("--algorithm not found");
+    });
+  });
+
+  describe("tlc_generate_trace_spec", () => {
+    it("writes a trace spec that SANY accepts", async () => {
+      const r = await e.call("tlc_generate_trace_spec", {
+        tla_file: f("Counter.tla"),
+        cfg_file: f("CounterInvariantViolation.cfg"),
+      });
+      expect(r.data.status).toBe("success");
+      expect(existsSync(r.data.spec_te_tla)).toBe(true);
+      expect(existsSync(r.data.spec_te_cfg)).toBe(true);
+
+      const parsed = await e.call("tla_parse", {
+        tla_file: r.data.spec_te_tla,
+      });
+      expect(parsed.data.valid).toBe(true);
+    });
+  });
+
+  describe("tla_state_graph", () => {
+    let dot: string;
+    let tlcOutput: string;
+    const cfg = () => f("CounterInvariantViolation.cfg");
+
+    beforeAll(async () => {
+      dot = f("graph");
+      tlcOutput = out();
+      const r = await e.call("tlc_check", {
+        tla_file: f("Counter.tla"),
+        cfg_file: cfg(),
+        generate_states: true,
+        dump_path: dot,
+        output_file: tlcOutput,
+      });
+      expect(r.data.status).toBe("violation");
+    });
+
+    it("returns the raw DOT text", async () => {
+      const r = await e.call("tla_state_graph", {
+        dot_file: `${dot}.dot`,
+        format: "dot",
+      });
+      expect(r.text).toContain("digraph");
+    });
+
+    it("returns an adjacency list", async () => {
+      const r = await e.call("tla_state_graph", {
+        dot_file: `${dot}.dot`,
+        format: "structured",
+      });
+      expect(r.data).toMatchObject({ node_count: 4, edge_count: 3 });
+      expect(r.data.nodes.map((x: Json) => x.vars.x).sort()).toEqual([
+        0, 1, 2, 3,
+      ]);
+    });
+
+    it("writes the full graph with the violation and a happy path", async () => {
+      const file = f("graph.json");
+      const r = await e.call("tla_state_graph", {
+        dot_file: `${dot}.dot`,
+        cfg_file: cfg(),
+        tlc_output_file: tlcOutput,
+        format: "json",
+        output_file: file,
+      });
+      expect(r.data).toMatchObject({
+        partial: false,
+        state_count: 4,
+        transition_count: 3,
+        invariants: ["Small"],
+        violation_count: 1,
+      });
+
+      const graph = JSON.parse(e.read(file));
+      expect(graph.violations[0]).toMatchObject({
+        type: "invariant",
+        invariant: "Small",
+      });
+      expect(graph.violations[0].trace).toHaveLength(4);
+      expect(graph.happyPaths.length).toBeGreaterThan(0);
+    });
+
+    it("builds a partial graph from TLC output alone", async () => {
+      const r = await e.call("tla_state_graph", {
+        traces_only: true,
+        tlc_output_file: tlcOutput,
+        format: "json",
+        output_file: f("traces.json"),
+      });
+      expect(r.data).toMatchObject({
+        partial: true,
+        state_count: 4,
+        violation_count: 1,
+      });
+    });
+
+    it("requires output_file for json and rejects it for other formats", async () => {
+      const noFile = await e.call("tla_state_graph", {
+        dot_file: `${dot}.dot`,
+        format: "json",
+      });
+      expect(noFile.isError).toBe(true);
+
+      const wrongFormat = await e.call("tla_state_graph", {
+        dot_file: `${dot}.dot`,
+        format: "dot",
+        output_file: f("nope.json"),
+      });
+      expect(wrongFormat.isError).toBe(true);
+    });
+  });
+
+  describe("tla_tex", () => {
+    const hasPdflatex = (() => {
+      try {
+        execFileSync("pdflatex", ["--version"], { stdio: "ignore" });
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+
+    it.skipIf(!hasPdflatex)("typesets a spec to PDF", async () => {
+      const r = await e.call("tla_tex", { tla_file: f("Counter.tla") });
+      expect(r.data.status).toBe("success");
+      expect(existsSync(r.data.output_file)).toBe(true);
+    });
+
+    it.skipIf(hasPdflatex)("explains that LaTeX is missing", async () => {
+      const r = await e.call("tla_tex", { tla_file: f("Counter.tla") });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("pdflatex not found");
     });
   });
 });
