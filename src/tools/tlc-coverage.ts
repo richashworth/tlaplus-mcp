@@ -46,6 +46,12 @@ export function registerTlcCoverage(server: McpServer): void {
         .union([z.number().int().positive(), z.literal("auto")])
         .optional()
         .describe("Number of worker threads, or 'auto' for all cores"),
+      deadlock: z
+        .boolean()
+        .default(true)
+        .describe(
+          "Check for deadlock (default true). Set false for specs that end in a terminal state, or the run is reported as a violation.",
+        ),
       extra_args: z
         .array(z.string())
         .optional()
@@ -73,6 +79,11 @@ export function registerTlcCoverage(server: McpServer): void {
         // Workers
         if (params.workers !== undefined) {
           args.push("-workers", String(params.workers));
+        }
+
+        // Deadlock: TLC's -deadlock flag DISABLES deadlock checking
+        if (!params.deadlock) {
+          args.push("-deadlock");
         }
 
         // Extra args

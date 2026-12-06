@@ -10,6 +10,41 @@ import {
 } from "./tlc-output.js";
 
 describe("parseTlcOutput", () => {
+  // Real TLC 2.19 `-simulate -tool` output: no 2199 statistics message, and the
+  // progress line (code 2209, not 2200) reports "-1 distinct states found".
+  it("reads state counts from the progress message in simulation mode", () => {
+    const output = [
+      "@!@!@STARTMSG 2209:0 @!@!@",
+      "Progress(-1) at 2026-12-06 15:58:32: 101 states generated, -1 distinct states found, -1 states left on queue.",
+      "@!@!@ENDMSG 2209 @!@!@",
+      "@!@!@STARTMSG 2186:0 @!@!@",
+      "Finished in 181ms at (2026-12-06 15:58:32)",
+      "@!@!@ENDMSG 2186 @!@!@",
+    ].join("\n");
+
+    const result = parseTlcOutput(output);
+    expect(result.statesFound).toBe(101);
+    expect(result.statesDistinct).toBeUndefined();
+  });
+
+  it("prefers the final statistics over earlier progress messages", () => {
+    const output = [
+      "@!@!@STARTMSG 2200:0 @!@!@",
+      "Progress(3) at 2024-01-15 10:00:03: 20 states generated, 10 distinct states found, 5 states left on queue.",
+      "@!@!@ENDMSG 2200 @!@!@",
+      "@!@!@STARTMSG 2199:0 @!@!@",
+      "42 states generated, 30 distinct states found, 0 states left on queue.",
+      "@!@!@ENDMSG 2199 @!@!@",
+      "@!@!@STARTMSG 2200:0 @!@!@",
+      "Progress(4) at 2024-01-15 10:00:04: 50 states generated, 40 distinct states found, 0 states left on queue.",
+      "@!@!@ENDMSG 2200 @!@!@",
+    ].join("\n");
+
+    const result = parseTlcOutput(output);
+    expect(result.statesFound).toBe(42);
+    expect(result.statesDistinct).toBe(30);
+  });
+
   it("parses successful run with state counts", () => {
     const output = `TLC2 Version 2.18
 Starting... (2024-01-15 10:00:00)

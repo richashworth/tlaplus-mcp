@@ -15,5 +15,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/templates"]
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/e2e", "src/templates"]
 }

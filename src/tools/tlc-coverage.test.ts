@@ -38,6 +38,24 @@ describe("tlc_coverage", () => {
     );
   });
 
+  it("does not pass -deadlock when deadlock checking is on", async () => {
+    await handler({
+      tla_file: "/specs/Spec.tla",
+      interval_minutes: 1,
+      deadlock: true,
+    });
+    expect(mockRunJava.mock.calls[0][0].args).not.toContain("-deadlock");
+  });
+
+  it("passes -deadlock (which disables the check) when deadlock is false", async () => {
+    await handler({
+      tla_file: "/specs/Spec.tla",
+      interval_minutes: 1,
+      deadlock: false,
+    });
+    expect(mockRunJava.mock.calls[0][0].args).toContain("-deadlock");
+  });
+
   it("includes -coverage flag with interval", async () => {
     await handler({ tla_file: "/specs/Spec.tla", interval_minutes: 2 });
     const args = mockRunJava.mock.calls[0][0].args;
