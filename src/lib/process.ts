@@ -29,6 +29,13 @@ export interface RunJavaResult {
   timedOut: boolean;
 }
 
+/**
+ * Most output a single run may produce on stdout plus stderr. Output is held in
+ * memory and returned to the client, so a runaway Print or trace would
+ * otherwise exhaust memory (a single JS string cannot exceed ~512 MiB).
+ */
+export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
 const UINT = /^\d+$/;
 const POSITIVE = /^[1-9]\d*$/;
 
@@ -99,6 +106,8 @@ export function sanitizeExtraArgs(args: string[]): string[] {
  * Run a Java class from tla2tools.jar with timeout and output capture.
  */
 export async function runJava(opts: RunJavaOptions): Promise<RunJavaResult> {
+  // A request cancelled before we start must not start a process.
+  opts.signal?.throwIfAborted();
   const config = loadConfig();
   const jarPath = await getJarPath();
   const timeoutSec = opts.timeout ?? config.timeout;
@@ -135,9 +144,24 @@ export async function runJava(opts: RunJavaOptions): Promise<RunJavaResult> {
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let didTimeout = false;
+    let outputBytes = 0;
+    let outputTooLarge = false;
 
-    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    const collect = (chunks: Buffer[]) => (chunk: Buffer) => {
+      if (outputTooLarge) return;
+      outputBytes += chunk.length;
+      if (outputBytes > MAX_OUTPUT_BYTES) {
+        outputTooLarge = true;
+        chunks.length = 0;
+        stdoutChunks.length = 0;
+        stderrChunks.length = 0;
+        child.kill("SIGKILL");
+        return;
+      }
+      chunks.push(chunk);
+    };
+    child.stdout.on("data", collect(stdoutChunks));
+    child.stderr.on("data", collect(stderrChunks));
 
     // Timeout handling
     const timer = setTimeout(() => {
@@ -158,6 +182,14 @@ export async function runJava(opts: RunJavaOptions): Promise<RunJavaResult> {
       cleanup();
       if (opts.signal) {
         opts.signal.removeEventListener("abort", onAbort);
+      }
+      if (outputTooLarge) {
+        reject(
+          new Error(
+            `Java produced more than ${MAX_OUTPUT_BYTES / (1024 * 1024)} MiB of output; the process was killed`,
+          ),
+        );
+        return;
       }
       resolve({
         exitCode: code ?? 1,

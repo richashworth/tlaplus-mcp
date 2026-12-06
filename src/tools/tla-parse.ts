@@ -37,7 +37,7 @@ export function registerTlaParse(server: McpServer): void {
           "Optional. If provided, raw SANY output is written to this file and the response contains output_file instead of raw_output.",
         ),
     },
-    async ({ tla_file, output_file }) => {
+    async ({ tla_file, output_file }, extra) => {
       try {
         const tlaFile = resolveReadPath(tla_file, "TLA+ file");
         assertSafeSpecDir(dirname(tlaFile));
@@ -47,6 +47,7 @@ export function registerTlaParse(server: McpServer): void {
           className: "tla2sany.SANY",
           args: [tlaFile],
           cwd: dirname(tlaFile),
+          signal: extra?.signal,
         });
 
         const output = combineOutput(result);

@@ -54,6 +54,7 @@ export interface E2E {
   call(
     name: string,
     args: Record<string, unknown>,
+    opts?: { signal?: AbortSignal },
   ): Promise<{ isError: boolean; data: Json; text: string }>;
   read(file: string): string;
   close(): Promise<void>;
@@ -79,8 +80,12 @@ export async function startE2E(): Promise<E2E> {
       for (const f of fixtures) copyFileSync(join(FIXTURES, f), join(dir, f));
       return join(dir, fixtures[0]);
     },
-    async call(name, args) {
-      const result = await client.callTool({ name, arguments: args });
+    async call(name, args, opts) {
+      const result = await client.callTool(
+        { name, arguments: args },
+        undefined,
+        opts,
+      );
       const text = (result.content as Array<{ text: string }>)[0].text;
       let data: Json;
       try {

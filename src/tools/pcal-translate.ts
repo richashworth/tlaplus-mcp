@@ -56,15 +56,18 @@ export function registerPcalTranslate(server: McpServer): void {
           "Optional. If provided, raw pcal.trans output is written to this file and the response contains output_file instead of raw_output. (Note: this is the raw TRANSLATOR output — the translated TLA+ spec is always written in-place to tla_file, reported as translated_file.)",
         ),
     },
-    async ({
-      tla_file,
-      fairness,
-      termination,
-      no_cfg,
-      label,
-      line_width,
-      output_file,
-    }) => {
+    async (
+      {
+        tla_file,
+        fairness,
+        termination,
+        no_cfg,
+        label,
+        line_width,
+        output_file,
+      },
+      extra,
+    ) => {
       try {
         // Translated in place, so this is a write as well as a read.
         const tlaFile = resolveReadPath(tla_file, "TLA+ file");
@@ -95,6 +98,7 @@ export function registerPcalTranslate(server: McpServer): void {
           className: "pcal.trans",
           args,
           cwd: dirname(tlaFile),
+          signal: extra?.signal,
         });
 
         const output = combineOutput(result);
